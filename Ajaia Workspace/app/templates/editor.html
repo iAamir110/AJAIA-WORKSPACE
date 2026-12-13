@@ -1,0 +1,385 @@
+{% extends "base.html" %}
+
+{% block title %}{{ document.title }} — {{ app_name }}{% endblock %}
+
+{% block body %}
+<link href="https://cdn.quilljs.com/1.3.7/quill.snow.css" rel="stylesheet">
+
+<div class="editor-page">
+    <header class="editor-header">
+        <div class="editor-header-left">
+            <a href="/dashboard" id="back-to-dashboard" class="btn btn-secondary btn-sm">&larr; Dashboard</a>
+            <a href="/dashboard" class="brand" style="font-size:0.95rem;">
+                <span class="brand-mark" style="width:28px;height:28px;font-size:0.8rem;">W</span>
+                <span>{{ app_name }}</span>
+            </a>
+        </div>
+        <div class="editor-header-right">
+            {% if role == "viewer" %}
+            <span class="perm-badge perm-viewer">View Only</span>
+            {% else %}
+            <span id="save-status" class="save-status saved" aria-live="polite">Saved</span>
+            {% endif %}
+            {% if role == "owner" %}
+            <button type="button" id="open-share-btn" class="btn btn-primary btn-sm">Share</button>
+            {% endif %}
+        </div>
+    </header>
+
+    <main class="editor-workspace">
+        <div class="editor-canvas">
+            <div class="editor-title-wrap">
+                <input
+                    id="doc-title"
+                    type="text"
+                    value="{{ document.title }}"
+                    maxlength="200"
+                    class="editor-title-input"
+                    aria-label="Document title"
+                    {% if role == "viewer" %}disabled{% endif %}
+                >
+            </div>
+            {% if role != "viewer" %}
+            <div id="quill-toolbar" class="msword-toolbar">
+                <span class="ql-formats">
+                    <select class="ql-font" aria-label="Font family">
+                        <option value="Arial">Arial</option>
+                        <option value="Inter" selected>Inter</option>
+                        <option value="Times New Roman">Times New Roman</option>
+                        <option value="Georgia">Georgia</option>
+                        <option value="Courier New">Courier New</option>
+                    </select>
+                    <select class="ql-size" aria-label="Font size">
+                        <option value="8px">8</option>
+                        <option value="10px">10</option>
+                        <option value="12px">12</option>
+                        <option value="14px">14</option>
+                        <option value="16px" selected>16</option>
+                        <option value="18px">18</option>
+                        <option value="20px">20</option>
+                        <option value="24px">24</option>
+                        <option value="28px">28</option>
+                        <option value="32px">32</option>
+                        <option value="36px">36</option>
+                        <option value="48px">48</option>
+                        <option value="72px">72</option>
+                    </select>
+                </span>
+                <span class="ql-formats">
+                    <select class="ql-header" aria-label="Heading style">
+                        <option value="1">Heading 1</option>
+                        <option value="2">Heading 2</option>
+                        <option value="3">Heading 3</option>
+                        <option selected>Normal</option>
+                    </select>
+                </span>
+                <span class="ql-formats">
+                    <button class="ql-bold" title="Bold"></button>
+                    <button class="ql-italic" title="Italic"></button>
+                    <button class="ql-underline" title="Underline"></button>
+                    <button class="ql-strike" title="Strikethrough"></button>
+                    <button class="ql-script" value="sub" title="Subscript"></button>
+                    <button class="ql-script" value="super" title="Superscript"></button>
+                </span>
+                <span class="ql-formats">
+                    <select class="ql-color" title="Text color"></select>
+                    <input type="color" id="custom-text-color" class="custom-color-input" title="Custom text color" value="#202235" aria-label="Custom text color">
+                    <select class="ql-background" title="Text highlight"></select>
+                    <input type="color" id="custom-bg-color" class="custom-color-input" title="Custom highlight color" value="#fef08a" aria-label="Custom highlight color">
+                </span>
+                <span class="ql-formats">
+                    <button class="ql-list" value="ordered" title="Ordered list"></button>
+                    <button class="ql-list" value="bullet" title="Bullet list"></button>
+                    <button class="ql-indent" value="-1" title="Decrease indent"></button>
+                    <button class="ql-indent" value="+1" title="Increase indent"></button>
+                    <select class="ql-align" title="Alignment"></select>
+                    <button class="ql-blockquote" title="Blockquote"></button>
+                </span>
+                <span class="ql-formats">
+                    <button type="button" id="undo-btn" title="Undo">&#8630;</button>
+                    <button type="button" id="redo-btn" title="Redo">&#8631;</button>
+                    <button class="ql-clean" title="Clear formatting"></button>
+                </span>
+            </div>
+            {% endif %}
+            <div id="quill-editor">{{ document.content | safe }}</div>
+        </div>
+    </main>
+</div>
+
+{% if role == "owner" %}
+<div id="share-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+        <div class="modal-header">
+            <h2 id="share-modal-title">Share document</h2>
+            <button type="button" id="close-share-btn" class="btn btn-sm btn-secondary">Close</button>
+        </div>
+        <form id="share-form" class="share-form">
+            <input id="share-email" type="email" placeholder="Collaborator email" required class="share-input">
+            <select id="share-permission" class="share-select">
+                <option value="editor">Editor</option>
+                <option value="viewer">Viewer</option>
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm">Share</button>
+        </form>
+        <div id="share-feedback" class="import-feedback" aria-live="polite"></div>
+        <h3 class="collaborators-heading">Current collaborators</h3>
+        <ul id="collaborators-list" class="collaborators-list"></ul>
+    </div>
+</div>
+{% endif %}
+
+<script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
+<script>
+(function () {
+    const docId = {{ document.id }};
+    const userRole = "{{ role }}";
+    const isReadOnly = userRole === "viewer";
+    const titleInput = document.getElementById("doc-title");
+    const statusEl = document.getElementById("save-status");
+    const backLink = document.getElementById("back-to-dashboard");
+
+    const FontStyle = Quill.import("attributors/style/font");
+    FontStyle.whitelist = ["Arial", "Inter", "Times New Roman", "Georgia", "Courier New"];
+    Quill.register(FontStyle, true);
+
+    const SizeStyle = Quill.import("attributors/style/size");
+    SizeStyle.whitelist = ["8px", "10px", "12px", "14px", "16px", "18px", "20px", "24px", "28px", "32px", "36px", "48px", "72px"];
+    Quill.register(SizeStyle, true);
+
+    const AlignStyle = Quill.import("attributors/style/align");
+    Quill.register(AlignStyle, true);
+
+    const quill = new Quill("#quill-editor", {
+        theme: "snow",
+        readOnly: isReadOnly,
+        placeholder: isReadOnly ? "" : "Start writing your document...",
+        modules: {
+            toolbar: isReadOnly ? false : "#quill-toolbar",
+            history: {
+                delay: 1000,
+                maxStack: 100,
+                userOnly: true
+            }
+        }
+    });
+
+    if (!isReadOnly) {
+        let savedRange = null;
+        quill.on("selection-change", function (range) {
+            if (range) {
+                savedRange = range;
+            }
+        });
+
+        const customTextColor = document.getElementById("custom-text-color");
+        const customBgColor = document.getElementById("custom-bg-color");
+        const undoBtn = document.getElementById("undo-btn");
+        const redoBtn = document.getElementById("redo-btn");
+
+        function applyColorFormat(formatName, value) {
+            if (savedRange) {
+                quill.setSelection(savedRange.index, savedRange.length, "silent");
+            }
+            quill.format(formatName, value, "user");
+        }
+
+        if (customTextColor) {
+            customTextColor.addEventListener("input", (e) => applyColorFormat("color", e.target.value));
+        }
+        if (customBgColor) {
+            customBgColor.addEventListener("input", (e) => applyColorFormat("background", e.target.value));
+        }
+        if (undoBtn) {
+            undoBtn.addEventListener("click", () => quill.history.undo());
+        }
+        if (redoBtn) {
+            redoBtn.addEventListener("click", () => quill.history.redo());
+        }
+    }
+
+    let lastSavedTitle = titleInput.value.trim();
+    let lastSavedContent = quill.root.innerHTML;
+    let saveTimer = null;
+    let isDirty = false;
+    let isSaving = false;
+
+    function setStatus(text, cls) {
+        if (!statusEl) return;
+        statusEl.textContent = text;
+        statusEl.className = "save-status " + cls;
+    }
+
+    function hasChanges() {
+        if (isReadOnly) return false;
+        const currentTitle = titleInput.value.trim() || "Untitled Document";
+        const currentContent = quill.root.innerHTML;
+        return currentTitle !== lastSavedTitle || currentContent !== lastSavedContent;
+    }
+
+    async function saveDocument(keepalive = false) {
+        if (!hasChanges()) {
+            isDirty = false;
+            setStatus("Saved", "saved");
+            return true;
+        }
+        const currentTitle = titleInput.value.trim() || "Untitled Document";
+        const currentContent = quill.root.innerHTML;
+        isSaving = true;
+        setStatus("Saving...", "saving");
+
+        try {
+            const resp = await fetch(`/api/documents/${docId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ title: currentTitle, content: currentContent }),
+                keepalive: keepalive
+            });
+            if (!resp.ok) {
+                throw new Error("Save failed");
+            }
+            lastSavedTitle = currentTitle;
+            lastSavedContent = currentContent;
+            isDirty = false;
+            setStatus("Saved", "saved");
+            return true;
+        } catch (err) {
+            setStatus("Save failed", "error");
+            return false;
+        } finally {
+            isSaving = false;
+        }
+    }
+
+    function scheduleSave() {
+        if (!hasChanges()) {
+            return;
+        }
+        isDirty = true;
+        setStatus("Unsaved changes", "unsaved");
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+            saveDocument(false);
+        }, 1000);
+    }
+
+    quill.on("text-change", function (_delta, _oldDelta, source) {
+        if (source === "user") {
+            scheduleSave();
+        }
+    });
+
+    titleInput.addEventListener("input", scheduleSave);
+
+    backLink.addEventListener("click", async function (e) {
+        if (isDirty || hasChanges()) {
+            e.preventDefault();
+            clearTimeout(saveTimer);
+            await saveDocument(true);
+            window.location.href = backLink.href;
+        }
+    });
+
+    window.addEventListener("beforeunload", function (e) {
+        if (isDirty || isSaving || hasChanges()) {
+            saveDocument(true);
+            e.preventDefault();
+            e.returnValue = "";
+        }
+    });
+
+    if (userRole === "owner") {
+        const openShareBtn = document.getElementById("open-share-btn");
+        const closeShareBtn = document.getElementById("close-share-btn");
+        const shareModal = document.getElementById("share-modal");
+        const shareForm = document.getElementById("share-form");
+        const shareEmail = document.getElementById("share-email");
+        const sharePerm = document.getElementById("share-permission");
+        const shareFeedback = document.getElementById("share-feedback");
+        const collabList = document.getElementById("collaborators-list");
+
+        function setShareFeedback(msg, cls) {
+            shareFeedback.textContent = msg;
+            shareFeedback.className = "import-feedback " + (cls || "");
+        }
+
+        async function loadShares() {
+            const resp = await fetch(`/api/documents/${docId}/shares`);
+            if (!resp.ok) return;
+            const shares = await resp.json();
+            collabList.innerHTML = "";
+            if (!shares.length) {
+                collabList.innerHTML = "<li style='color:var(--muted);font-size:0.9rem;'>No collaborators yet.</li>";
+                return;
+            }
+            for (const s of shares) {
+                const initial = (s.user_name || "?").charAt(0).toUpperCase();
+                const li = document.createElement("li");
+                li.className = "collab-item";
+                li.innerHTML = `
+                    <div class="collab-user">
+                        <span class="avatar-circle" style="width:32px;height:32px;font-size:0.8rem;">${initial}</span>
+                        <div>
+                            <div style="font-weight:600;font-size:0.9rem;">${s.user_name}</div>
+                            <div class="doc-meta">${s.user_email}</div>
+                        </div>
+                    </div>
+                    <div class="doc-actions">
+                        <select class="share-select" data-share-id="${s.id}">
+                            <option value="editor" ${s.permission === "editor" ? "selected" : ""}>Editor</option>
+                            <option value="viewer" ${s.permission === "viewer" ? "selected" : ""}>Viewer</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-danger" data-remove-id="${s.id}">Remove</button>
+                    </div>
+                `;
+                collabList.appendChild(li);
+            }
+        }
+
+        openShareBtn.addEventListener("click", () => {
+            shareModal.hidden = false;
+            setShareFeedback("", "");
+            loadShares();
+        });
+        closeShareBtn.addEventListener("click", () => { shareModal.hidden = true; });
+
+        shareForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            setShareFeedback("Sharing...", "");
+            const resp = await fetch(`/api/documents/${docId}/share`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email: shareEmail.value, permission: sharePerm.value })
+            });
+            const data = await resp.json();
+            if (!resp.ok) {
+                setShareFeedback(data.detail || "Failed to share.", "error");
+                return;
+            }
+            shareEmail.value = "";
+            setShareFeedback("Access granted.", "success");
+            loadShares();
+        });
+
+        collabList.addEventListener("change", async (e) => {
+            const shareId = e.target.getAttribute("data-share-id");
+            if (!shareId) return;
+            await fetch(`/api/documents/${docId}/shares/${shareId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ permission: e.target.value })
+            });
+            setShareFeedback("Permission updated.", "success");
+        });
+
+        collabList.addEventListener("click", async (e) => {
+            const shareId = e.target.getAttribute("data-remove-id");
+            if (!shareId) return;
+            await fetch(`/api/documents/${docId}/shares/${shareId}`, { method: "DELETE" });
+            setShareFeedback("Access revoked.", "success");
+            loadShares();
+        });
+    }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Sign In — {{ app_name }}{% endblock %}
+
+{% block body %}
+<div class="auth-split">
+    <div class="auth-brand-pane">
+        <a href="/" class="brand" style="color: #fff;">
+            <span class="brand-mark" style="background: rgba(255,255,255,0.2);">W</span>
+            <span>{{ app_name }}</span>
+        </a>
+        <div class="auth-brand-content">
+            <h2>Write, import, and collaborate without friction.</h2>
+            <p>Your team's lightweight, distraction-free document workspace.</p>
+        </div>
+        <div style="font-size: 0.85rem; opacity: 0.8;">&copy; 2026 {{ app_name }}</div>
+    </div>
+
+    <div class="auth-form-pane">
+        <div class="auth-box">
+            <h1>Sign in to {{ app_name }}</h1>
+            <p class="auth-subtitle">Enter your credentials to access your workspace.</p>
+
+            {% if error %}
+            <div class="alert alert-error" role="alert">
+                <p>{{ error }}</p>
+            </div>
+            {% endif %}
+
+            <form method="post" action="/login" class="auth-form" novalidate>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <input id="email" name="email" type="email" value="{{ email }}" required autocomplete="email" placeholder="you@example.com">
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input id="password" name="password" type="password" required autocomplete="current-password" placeholder="••••••••">
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+            </form>
+
+            <p class="auth-footer">Don't have an account? <a href="/register">Create one</a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}
